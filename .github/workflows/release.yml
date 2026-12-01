@@ -8,7 +8,7 @@ name: Build and release
 #                      build and release it; otherwise do nothing
 #   workflow_dispatch  build a given rns version (empty = latest);
 #                      "force" rebuilds and replaces an existing release
-#   push / PR          build only (amd64 smoke test), nothing is published
+#   push / PR          build only (amd64 smoke test) when image files change
 #
 # Version scheme: rns 1.6.1 -> release v1.6.1, image tags 1.6.1, 1.6, latest.
 # The image installs packages with apk, so non-amd64 builds run under QEMU.
@@ -26,10 +26,12 @@ on:
         description: 'Rebuild and replace the release even if it already exists'
         type: boolean
         default: false
+  # Only files that change the image trigger a build; docs and community files do not.
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths: ['Dockerfile', 'entrypoint.sh', 'rns-config-merge.py', '.github/workflows/release.yml']
   pull_request:
+    paths: ['Dockerfile', 'entrypoint.sh', 'rns-config-merge.py', '.github/workflows/release.yml']
 
 concurrency:
   group: release-${{ github.ref }}
