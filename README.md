@@ -1,42 +1,59 @@
 # mikrotik-reticulum
 
-[Reticulum](https://reticulum.network/) в контейнере для MikroTik: транспортный
-узел `rnsd` и, по желанию, LXMF propagation node `lxmd`. Работает на RouterOS 7
-с пакетом `container`, на arm64, arm и x86 (CHR).
+**English** | [Русский](README.ru.md) | [Українська](README.uk.md) | [Polski](README.pl.md)
+
+[Reticulum](https://reticulum.network/) transport node (`rnsd`) and optional LXMF
+propagation node (`lxmd`) for MikroTik RouterOS 7 containers. Architectures:
+arm64, arm (v7), x86 (amd64).
 
 ```
 ghcr.io/kernelorg/mikrotik-reticulum:latest
 ```
 
-Версия образа совпадает с версией пакета [rns](https://pypi.org/project/rns/),
-`lxmf` берётся самый свежий на момент сборки. Новые версии собираются автоматически.
+Image versions follow the [rns](https://pypi.org/project/rns/) package; new
+versions are built automatically.
 
-Reticulum написан на Python, поэтому образ больше, чем у Yggdrasil: около 60 МБ
-в распакованном виде. Python и модуль `cryptography` взяты из пакетов Alpine.
-
-## Зачем он на роутере
-
-Роутер становится постоянно включённым узлом Reticulum для всего дома:
-
-- держит соединение с публичной сетью через TCP-точки входа;
-- принимает подключения клиентов из LAN (Sideband, MeshChat, Nomad Network) на порт 4242;
-- с `LXMD_PROPAGATION=1` хранит LXMF-сообщения для тех, кто сейчас не в сети;
-- может работать с LoRa через RNode, подключённый по USB.
-
-## Быстрый старт через /app
+## Install from the app store (RouterOS 7.22+)
 
 ```
 /app/settings set app-store-urls="https://raw.githubusercontent.com/kernelorg/mikrotik-apps/main/apps.yaml"
 ```
 
-Найдите `reticulum` в списке приложений и запустите. Точки входа в сеть уже
-прописаны в `RNS_PEERS`. Свои можно взять на
-[directory.rns.recipes](https://directory.rns.recipes/) или [rmap.world](https://rmap.world/).
+Install `reticulum`. Entry points are preset in `RNS_PEERS`; to change them:
 
-## Как подключить клиентов
+```
+/app/set reticulum environment="reticulum:RNS_PEERS=188.166.83.139:4242 193.26.158.230:4965"
+```
 
-В Sideband, MeshChat или в `~/.reticulum/config` на компьютере добавьте TCP-клиент
-на адрес роутера:
+## Manual install
+
+```
+/interface/veth/add name=veth-rns address=172.17.0.4/24 gateway=172.17.0.1
+/interface/bridge/add name=containers
+/ip/address/add address=172.17.0.1/24 interface=containers
+/interface/bridge/port/add bridge=containers interface=veth-rns
+/ip/firewall/nat/add chain=srcnat action=masquerade src-address=172.17.0.0/24
+/ip/firewall/nat/add chain=dstnat action=dst-nat protocol=tcp dst-port=4242 \
+    dst-address=192.168.88.1 to-addresses=172.17.0.4 to-ports=4242
+
+/container/mounts/add list=RNS src=disk1/reticulum dst=/var/lib/reticulum
+/container/envs/add list=RNS key=RNS_PEERS value="188.166.83.139:4242 193.26.158.230:4965"
+/container/config/set registry-url=https://ghcr.io tmpdir=disk1/tmp
+/container/add remote-image=kernelorg/mikrotik-reticulum:latest interface=veth-rns \
+    root-dir=disk1/images/reticulum mountlists=RNS envlists=RNS name=reticulum \
+    logging=yes start-on-boot=yes
+/container/start reticulum
+```
+
+Without registry access, download `mikrotik-reticulum-<version>-<arch>.tar` from
+[Releases](https://github.com/kernelorg/mikrotik-reticulum/releases) and use
+`file=` instead of `remote-image=`.
+
+Status: `/container/shell reticulum cmd="rnstatus"`.
+
+## Clients in the LAN
+
+Sideband, MeshChat, Nomad Network or `~/.reticulum/config` on a computer:
 
 ```
 [[Home router]]
@@ -46,54 +63,59 @@ Reticulum написан на Python, поэтому образ больше, ч
   target_port = 4242
 ```
 
-Порт 4242 приложение пробрасывает с роутера в контейнер.
+## Configuration
 
-## Настройки
+`/var/lib/reticulum/config` is rebuilt on every start: a base from the
+environment, then every `/var/lib/reticulum/config.d/*.conf` merged on top in
+name order. In an override file a key replaces the same key, a new `[[section]]`
+adds an interface, and `enabled = no` switches off an interface from the base.
 
-Конфиг Reticulum генерируется из переменных окружения при каждом старте.
-Если хотите править его руками, удалите из `/var/lib/reticulum/config` первую строку
-(`# managed by entrypoint …`), и контейнер перестанет его перезаписывать.
+```
+# /var/lib/reticulum/config.d/10-local.conf
+[logging]
+  loglevel = 5
+[interfaces]
+  [[Peer 2 193.26.158.230]]
+    enabled = no
+  [[Packet radio TNC]]
+    type = TCPClientInterface
+    enabled = yes
+    kiss_framing = yes
+    target_host = 192.168.88.50
+    target_port = 8001
+```
 
-| Переменная | По умолчанию | |
-|------------|--------------|-|
-| `RNS_PEERS` | пусто | точки входа `host:port` через пробел или `;` (не через запятую), IPv6 как `[addr]:port` |
-| `RNS_LISTEN_PORT` | `4242` | TCP-сервер для клиентов из LAN, `0` выключает |
-| `RNS_TRANSPORT` | `yes` | пересылать трафик других узлов |
-| `RNS_DISCOVER` | `no` | узнавать о новых точках входа из сети |
-| `RNS_AUTOCONNECT` | `0` | сколько найденных точек входа подключать автоматически |
-| `RNS_AUTOINTERFACE` | `no` | AutoInterface; на мосту контейнеров соседей нет |
+| Variable | Default | |
+|----------|---------|-|
+| `RNS_PEERS` | — | entry points `host:port`, separated by spaces or `;` (not commas), IPv6 as `[addr]:port` |
+| `RNS_LISTEN_PORT` | `4242` | TCP server for LAN clients, `0` = off |
+| `RNS_TRANSPORT` | `yes` | route traffic for other nodes |
+| `RNS_DISCOVER` | `no` | learn interfaces from the network |
+| `RNS_AUTOCONNECT` | `0` | how many discovered interfaces to connect |
+| `RNS_AUTOINTERFACE` | `no` | AutoInterface (local multicast) |
 | `RNS_LOGLEVEL` | `4` | 0–7 |
-| `LXMD_PROPAGATION` | `0` | `1` запускает LXMF propagation node |
-| `RNS_RNODE_PORT` | пусто | последовательный порт RNode, например `/dev/ttyACM0` |
-| `RNS_RNODE_FREQUENCY` | — | частота в Гц, обязательна вместе с `RNS_RNODE_PORT` |
-| `RNS_RNODE_BANDWIDTH`, `RNS_RNODE_TXPOWER`, `RNS_RNODE_SF`, `RNS_RNODE_CR` | `125000`, `7`, `8`, `5` | параметры LoRa |
+| `LXMD_PROPAGATION` | `0` | `1` = run an LXMF propagation node |
+| `RNS_RNODE_PORT` | — | RNode: `/dev/ttyACM0`, `tcp://<host>` or `ble://<name>` |
+| `RNS_RNODE_FREQUENCY` | — | Hz, required with `RNS_RNODE_PORT` |
+| `RNS_RNODE_BANDWIDTH` / `TXPOWER` / `SF` / `CR` | `125000` / `7` / `8` / `5` | LoRa parameters |
 
-Том `/var/lib/reticulum` обязателен: там лежит идентичность транспортного узла
-и таблицы путей.
+Entry points: [directory.rns.recipes](https://directory.rns.recipes/), [rmap.world](https://rmap.world/).
 
-Проверить состояние:
+## LoRa
 
-```
-/container/shell app-reticulum cmd="rnstatus"
-```
+An RNode can be attached three ways:
 
-## LoRa через RNode
+- over the network: `RNS_RNODE_PORT=tcp://192.168.88.60` for an RNode on Wi-Fi or Ethernet, no USB needed;
+- USB: pass the serial port to the container (`devices=`) and set `RNS_RNODE_PORT=/dev/ttyACM0`;
+- `ble://<name>` where Bluetooth is available.
 
-RNode подключается к USB роутера. Если RouterOS видит его как последовательный
-порт (`/port print`), этот порт можно передать в контейнер через `devices`
-и указать в `RNS_RNODE_PORT` вместе с частотой и параметрами LoRa. Все узлы, которые
-должны слышать друг друга, должны использовать одинаковые частоту, полосу, SF и CR.
-Какие USB-serial чипы поддерживает конкретная модель MikroTik, проверьте сами:
-это зависит от RouterOS и железа.
+A KISS TNC on the network is an override file with `TCPClientInterface` and
+`kiss_framing = yes` (see the example above).
 
-## Ручная установка
+Frequencies and power limits for your country:
+[LoRa frequency plans by country](https://www.thethingsnetwork.org/docs/lorawan/frequencies-by-country/).
 
-Так же, как для [mikrotik-yggdrasil](https://github.com/kernelorg/mikrotik-yggdrasil#ручная-установка):
-veth, мост, NAT, том `/var/lib/reticulum`, `remote-image=kernelorg/mikrotik-reticulum:latest`
-с `registry-url=https://ghcr.io`, плюс проброс TCP 4242 на контейнер.
+## License
 
-## Лицензия
-
-Reticulum распространяется под [Reticulum License](https://github.com/markqvist/Reticulum/blob/master/LICENSE):
-это MIT с двумя ограничениями. Его нельзя использовать в системах, предназначенных
-для причинения вреда людям, и в создании датасетов для обучения ИИ.
+Container files: [MIT](LICENSE). Reticulum is distributed under the
+[Reticulum License](https://github.com/markqvist/Reticulum/blob/master/LICENSE).

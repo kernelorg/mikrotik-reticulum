@@ -14,12 +14,15 @@ RUN test -n "$RNS_VERSION" || { echo "RNS_VERSION build-arg is required" >&2; ex
  && pip install --no-cache-dir --break-system-packages --no-deps \
         "rns==${RNS_VERSION}" ${LXMF_VERSION:+"lxmf==${LXMF_VERSION}"} \
  && apk del .build \
+ && ln -s /var/lib/reticulum /root/.reticulum \
+ && ln -s /var/lib/reticulum/lxmd /root/.lxmd \
  && rnsd --version
 LABEL org.opencontainers.image.title="mikrotik-reticulum" \
       org.opencontainers.image.description="Reticulum transport node (rnsd) with optional LXMF propagation node, for MikroTik RouterOS containers" \
       org.opencontainers.image.source="https://github.com/kernelorg/mikrotik-reticulum" \
       org.opencontainers.image.licenses="LicenseRef-Reticulum-License" \
       org.opencontainers.image.version="${RNS_VERSION}"
+COPY rns-config-merge.py /usr/bin/rns-config-merge
 COPY entrypoint.sh /usr/bin/entrypoint.sh
 VOLUME ["/var/lib/reticulum"]
 EXPOSE 4242
