@@ -63,6 +63,11 @@ Sideband, MeshChat, Nomad Network lub `~/.reticulum/config` na komputerze:
   target_port = 4242
 ```
 
+Serwer TCP działa w trybie `gateway`: węzeł sam szuka ścieżek, o które pytają
+klienci, nawet jeśli nikt jeszcze nie ogłosił danego adresu. Dzięki temu połączenie
+głosowe między dwoma klientami z LAN działa, nawet gdy odbiorca nie ogłosił swojego
+adresu do połączeń. W trybie `full` węzeł odpowiada tylko z pamięci ogłoszeń.
+
 ## Konfiguracja
 
 `/var/lib/reticulum/config` jest budowany przy każdym starcie: baza ze zmiennych
@@ -90,6 +95,7 @@ z bazy.
 |---------|-----------|-|
 | `RNS_PEERS` | — | punkty wejścia `host:port` oddzielone spacją lub `;` (nie przecinkiem), IPv6 jako `[addr]:port` |
 | `RNS_LISTEN_PORT` | `4242` | serwer TCP dla klientów z LAN, `0` — wyłączony |
+| `RNS_LISTEN_MODE` | `gateway` | tryb tego serwera: `gateway`, `full`, `access_point`, `roaming`, `boundary` |
 | `RNS_TRANSPORT` | `yes` | przekazywanie ruchu innych węzłów |
 | `RNS_DISCOVER` | `no` | wykrywanie interfejsów z sieci |
 | `RNS_AUTOCONNECT` | `0` | ile wykrytych interfejsów łączyć |

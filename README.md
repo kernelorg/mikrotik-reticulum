@@ -63,6 +63,11 @@ Sideband, MeshChat, Nomad Network or `~/.reticulum/config` on a computer:
   target_port = 4242
 ```
 
+The TCP server runs in `gateway` mode, so the node looks up paths that its clients
+ask for but nobody has announced yet: a call from one LAN client to another works
+even when the callee never announced its call address. With `full` the node answers
+only from its announce cache.
+
 ## Configuration
 
 `/var/lib/reticulum/config` is rebuilt on every start: a base from the
@@ -89,6 +94,7 @@ adds an interface, and `enabled = no` switches off an interface from the base.
 |----------|---------|-|
 | `RNS_PEERS` | — | entry points `host:port`, separated by spaces or `;` (not commas), IPv6 as `[addr]:port` |
 | `RNS_LISTEN_PORT` | `4242` | TCP server for LAN clients, `0` = off |
+| `RNS_LISTEN_MODE` | `gateway` | mode of that server: `gateway`, `full`, `access_point`, `roaming`, `boundary` |
 | `RNS_TRANSPORT` | `yes` | route traffic for other nodes |
 | `RNS_DISCOVER` | `no` | learn interfaces from the network |
 | `RNS_AUTOCONNECT` | `0` | how many discovered interfaces to connect |
