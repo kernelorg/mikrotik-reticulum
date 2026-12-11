@@ -11,6 +11,9 @@
 #                        (not commas: RouterOS separates variables with commas).
 #                        IPv6 hosts as [addr]:port
 #   RNS_LISTEN_PORT      TCP server port for LAN clients (default 4242, 0 = off)
+#   RNS_LISTEN_MODE      interface mode of that server: gateway (default), full,
+#                        access_point, roaming or boundary. gateway lets the node
+#                        look up paths its clients ask for but nobody announced
 #   RNS_TRANSPORT        yes (default) = route traffic for other nodes
 #   RNS_AUTOINTERFACE    no (default) = AutoInterface, local multicast discovery
 #   RNS_DISCOVER         yes = discover_interfaces
@@ -49,6 +52,11 @@ base="$(mktemp)"
 n=0
 port="${RNS_LISTEN_PORT-4242}"
 [ "$port" = 0 ] && port=
+mode="$(echo "${RNS_LISTEN_MODE:-gateway}" | tr 'A-Z' 'a-z')"
+case "$mode" in
+    full|gateway|access_point|roaming|boundary) ;;
+    *) log "error: RNS_LISTEN_MODE '$mode' is not full, gateway, access_point, roaming or boundary"; exit 1 ;;
+esac
 {
     echo "[reticulum]"
     echo "  enable_transport = $(yesno "${RNS_TRANSPORT:-yes}")"
@@ -68,6 +76,7 @@ port="${RNS_LISTEN_PORT-4242}"
         echo "    enabled = yes"
         echo "    listen_ip = 0.0.0.0"
         echo "    listen_port = $port"
+        echo "    mode = $mode"
     fi
 
     for peer in $(echo "${RNS_PEERS:-}" | tr ';' ' '); do
@@ -98,7 +107,7 @@ port="${RNS_LISTEN_PORT-4242}"
     fi
 } >"$base"
 
-log "transport=$(yesno "${RNS_TRANSPORT:-yes}"), $n TCP peer(s), listen=${port:-off}${RNS_RNODE_PORT:+, RNode $RNS_RNODE_PORT}"
+log "transport=$(yesno "${RNS_TRANSPORT:-yes}"), $n TCP peer(s), listen=${port:-off}${port:+ ($mode)}${RNS_RNODE_PORT:+, RNode $RNS_RNODE_PORT}"
 
 # shellcheck disable=SC2046 # config.d file names do not contain spaces by convention
 rns-config-merge "$CONF" "$base" $(find "$OVERRIDES" -maxdepth 1 -type f -name '*.conf' | sort)
